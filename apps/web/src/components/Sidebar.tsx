@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import { LogoMark, Wordmark } from "@/components/LogoMark";
 import { groupSessions, type StoredSession } from "@/lib/sessions";
 
@@ -26,6 +28,13 @@ export function Sidebar({
     ? sessions.filter((s) => s.title.toLowerCase().includes(query.trim().toLowerCase()))
     : sessions;
   const groups = nowMs == null ? [] : groupSessions(filtered, nowMs);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchVisible = searchOpen || query.trim().length > 0;
+
+  useEffect(() => {
+    if (searchVisible) searchRef.current?.focus();
+  }, [searchVisible]);
 
   return (
     <nav
@@ -52,30 +61,64 @@ export function Sidebar({
         ) : null}
       </div>
 
-      <button
-        type="button"
-        onClick={onNewChat}
-        className="flex h-10 items-center gap-2 rounded-[11px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3 font-medium text-[var(--m-text)] shadow-[var(--m-shadow)] hover:bg-[var(--m-sel)]"
-      >
-        <svg
-          aria-hidden
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onNewChat}
+          className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[11px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3 font-medium text-[var(--m-text)] shadow-[var(--m-shadow)] hover:bg-[var(--m-sel)]"
         >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-        New chat
-        <span className="ml-auto font-[family-name:var(--font-mono)] text-[11px] text-[var(--m-faint)]">
-          ⌘N
-        </span>
-      </button>
+          <svg
+            aria-hidden
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          New chat
+          <span className="ml-auto font-[family-name:var(--font-mono)] text-[11px] text-[var(--m-faint)]">
+            ⌘N
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label="Search chats"
+          aria-expanded={searchVisible}
+          aria-controls="chat-search"
+          aria-keyshortcuts="Meta+K Control+K"
+          onClick={() => setSearchOpen(true)}
+          className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[11px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-2.5 text-[var(--m-muted)] shadow-[var(--m-shadow)] hover:bg-[var(--m-sel)]"
+        >
+          <svg
+            aria-hidden
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <span className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--m-faint)]">
+            ⌘K
+          </span>
+        </button>
+      </div>
 
-      <label className="relative flex h-9 items-center gap-2 rounded-[10px] border border-[var(--m-hair)] bg-[var(--m-input)] px-2.5 text-[var(--m-faint)]">
+      <label
+        className={
+          searchVisible
+            ? "relative flex h-9 items-center gap-2 rounded-[10px] border border-[var(--m-hair)] bg-[var(--m-input)] px-2.5 text-[var(--m-faint)]"
+            : "sr-only"
+        }
+      >
         <svg
           aria-hidden
           width="15"
@@ -91,34 +134,26 @@ export function Sidebar({
         </svg>
         <span className="sr-only">Search chats</span>
         <input
+          ref={searchRef}
           id="chat-search"
           type="search"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
+          onFocus={() => setSearchOpen(true)}
+          onBlur={() => {
+            if (!query.trim()) setSearchOpen(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              onQuery("");
+              setSearchOpen(false);
+              e.currentTarget.blur();
+            }
+          }}
           placeholder="Search chats"
           className="min-w-0 flex-1 border-0 bg-transparent text-[var(--m-text)] outline-none placeholder:text-[var(--m-faint)]"
         />
-        <span className="font-[family-name:var(--font-mono)] text-[11px]">⌘K</span>
       </label>
-
-      <div className="flex flex-col gap-0.5">
-        <div className="flex h-9 items-center gap-2.5 rounded-[9px] bg-[var(--m-accent-soft)] px-2.5 font-medium text-[var(--m-text)]">
-          <svg
-            aria-hidden
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="var(--m-accent)"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4 5h16v11H9l-5 4z" />
-          </svg>
-          Chat
-        </div>
-      </div>
 
       <div className="mx-1 h-px bg-[var(--m-hair)]" />
 
@@ -139,10 +174,11 @@ export function Sidebar({
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? "true" : undefined}
                     onClick={() => onSelect(item.id)}
                     className="flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left hover:bg-[var(--m-chip)]"
                     style={{
-                      background: active ? "var(--m-sel)" : "transparent",
+                      background: active ? "var(--m-accent-soft)" : "transparent",
                       color: active ? "var(--m-text)" : "var(--m-muted)",
                       fontWeight: active ? 500 : 400,
                     }}
@@ -153,7 +189,7 @@ export function Sidebar({
                       height="16"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="currentColor"
+                      stroke={active ? "var(--m-accent)" : "currentColor"}
                       strokeWidth="1.7"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -170,16 +206,19 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl border border-[var(--m-hair)] bg-[var(--m-chip)] p-2.5">
-        <div className="flex items-center gap-2 text-xs font-medium">
-          <span className="h-[7px] w-[7px] rounded-full bg-[var(--m-ok)]" />
+      <div className="grid grid-cols-[7px_minmax(0,1fr)] gap-x-2 gap-y-2 rounded-xl border border-[var(--m-hair)] bg-[var(--m-chip)] p-2.5">
+        <span
+          aria-hidden
+          className="mt-[4.5px] h-[7px] w-[7px] rounded-full bg-[var(--m-ok)]"
+        />
+        <div className="text-xs font-medium leading-4">
           Local gold · ready to query
         </div>
-        <div className="text-[11.5px] text-[var(--m-faint)]">
+        <div className="col-start-2 text-[11.5px] leading-[1.45] text-[var(--m-faint)]">
           Steps, active minutes, resting HR, sleep
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <span className="rounded-md bg-[var(--m-glass2)] px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--m-muted)]">
+        <div className="col-start-2 flex">
+          <span className="-ml-1.5 rounded-md bg-[var(--m-glass2)] px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[11px] leading-4 text-[var(--m-muted)]">
             127.0.0.1
           </span>
         </div>

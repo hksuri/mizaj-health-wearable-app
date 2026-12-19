@@ -171,7 +171,7 @@ export function ChatApp() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSidebarOpen(true);
-        document.getElementById("chat-search")?.focus();
+        window.setTimeout(() => document.getElementById("chat-search")?.focus(), 0);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -363,28 +363,30 @@ export function ChatApp() {
                 </button>
               ) : null}
               <ThemeToggle />
-              <button
-                type="button"
-                aria-label="Toggle insights panel"
-                aria-pressed={railOn}
-                onClick={() => setRailOn((v) => !v)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--m-hair)] hover:bg-[var(--m-chip)]"
-                style={{ background: railOn && !empty ? "var(--m-sel)" : "transparent" }}
-              >
-                <svg
-                  aria-hidden
-                  width="17"
-                  height="17"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinejoin="round"
+              {!empty ? (
+                <button
+                  type="button"
+                  aria-label="Toggle insights panel"
+                  aria-pressed={railOn}
+                  onClick={() => setRailOn((v) => !v)}
+                  className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--m-hair)] hover:bg-[var(--m-chip)]"
+                  style={{ background: railOn ? "var(--m-sel)" : "transparent" }}
                 >
-                  <rect x="3" y="4" width="18" height="16" rx="3" />
-                  <path d="M15 4v16" />
-                </svg>
-              </button>
+                  <svg
+                    aria-hidden
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="3" y="4" width="18" height="16" rx="3" />
+                    <path d="M15 4v16" />
+                  </svg>
+                </button>
+              ) : null}
             </div>
           </header>
 
@@ -505,7 +507,7 @@ export function ChatApp() {
                         key={prompt.text}
                         type="button"
                         onClick={() => void send(prompt.text)}
-                        className="flex flex-col gap-2 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 text-left hover:bg-[var(--m-sel)]"
+                        className="prompt-chip flex flex-col gap-2 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 text-left opacity-[0.78] hover:bg-[var(--m-sel)] hover:opacity-100"
                       >
                         <span className="self-start rounded-md bg-[var(--m-accent-soft)] px-1.5 py-px font-[family-name:var(--font-mono)] text-[11px] text-[var(--m-accent)]">
                           {prompt.tag}
