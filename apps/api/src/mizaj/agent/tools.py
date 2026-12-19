@@ -53,6 +53,85 @@ def _ensure_metric_range(
     return None
 
 
+HOME_METRICS = (
+    ("resting_hr_bpm", "Resting HR"),
+    ("sleep_min", "Sleep"),
+    ("steps", "Steps"),
+    ("active_min", "Active"),
+)
+SPARK_DAYS = 28
+CHANGE_WINDOW = 7
+
+
+def _mean(values: list[float]) -> float | None:
+    if not values:
+        return None
+    return sum(values) / len(values)
+
+
+def latest_home_metrics(
+    con: duckdb.DuckDBPyConnection, today: date | None = None
+) -> dict[str, Any]:
+    """Latest complete-day gold value, sparkline, and change for each home card.
+
+    Today is treated as incomplete and excluded from the headline, sparkline, and chip.
+    """
+    cutoff = today or date.today()
+    cards = []
+    for metric, label in HOME_METRICS:
+        meta = get_metric(metric)
+        empty = {
+            "id": metric,
+            "label": label,
+            "value": None,
+            "unit": None if meta is None else meta.unit,
+            "date": None,
+            "delta": None,
+            "series": [],
+        }
+        if meta is None:
+            cards.append(empty)
+            continue
+        rows = con.execute(
+            f"""
+            SELECT date, {meta.value_column}
+            FROM daily_summary
+            WHERE {meta.value_column} IS NOT NULL AND date < ?
+            ORDER BY date DESC
+            LIMIT ?
+            """,
+            [cutoff, SPARK_DAYS],
+        ).fetchall()
+        if not rows:
+            cards.append(empty)
+            continue
+        latest_date, latest_value = rows[0]
+        chronological = list(reversed(rows))
+        values = [float(v) for _, v in chronological]
+        recent = values[-CHANGE_WINDOW:]
+        prior = values[-CHANGE_WINDOW * 2 : -CHANGE_WINDOW]
+        recent_mean = _mean(recent) if len(recent) == CHANGE_WINDOW else None
+        prior_mean = _mean(prior) if len(prior) == CHANGE_WINDOW else None
+        delta = None
+        if recent_mean is not None and prior_mean is not None:
+            if metric in {"steps", "resting_hr_bpm"}:
+                delta = None if prior_mean == 0 else (recent_mean - prior_mean) / prior_mean * 100
+            else:
+                delta = recent_mean - prior_mean
+        cards.append(
+            {
+                "id": metric,
+                "label": label,
+                "value": float(latest_value),
+                "unit": meta.unit,
+                "date": latest_date.isoformat(),
+                "delta": delta,
+                "series": [{"date": d.isoformat(), "value": float(v)} for d, v in chronological],
+            }
+        )
+    return {"metrics": cards}
+
+
 def list_available_metrics(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
     rows = con.execute(
         """

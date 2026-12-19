@@ -7,6 +7,7 @@ from mizaj import __version__
 from mizaj.config import settings
 from mizaj.db.session import init_db
 from mizaj.routes.chat import router as chat_router
+from mizaj.routes.metrics import router as metrics_router
 
 
 @asynccontextmanager
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 
 app.include_router(chat_router)
+app.include_router(metrics_router)
 
 
 @app.get("/health")
