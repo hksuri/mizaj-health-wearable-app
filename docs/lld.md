@@ -257,42 +257,45 @@ Hard cap: **4 tool calls per turn**. On the 5th attempted call, the loop stops t
 
 Dates are ISO `YYYY-MM-DD`. Reject ranges outside `coverage` with `OUT_OF_COVERAGE`.
 
+Successful lookup results include `"tool_call_id"`: the Anthropic tool-use id for that call. Failed lookups keep the shared error envelope.
+
 ### `list_available_metrics`
 
 - **In:** `{}`
-- **Out:** `{ "metrics": [ { "name", "unit", "label", "first_date", "last_date", "n_days" } ] }`
+- **Out:** `{ "metrics": [ { "name", "unit", "label", "first_date", "last_date", "n_days" } ], "tool_call_id" }`
 
 ### `get_metric_series`
 
 - **In:** `{ "metric": str, "start": date, "end": date, "granularity": "day" | "week" }`
-- **Out:** `{ "metric", "unit", "granularity", "rows": [ { "date", "value", "n_missing" } ], "n" }`
+- **Out:** `{ "metric", "unit", "granularity", "rows": [ { "date", "value", "n_missing" } ], "n", "tool_call_id" }`
 
 ### `compare_periods`
 
 - **In:** `{ "metric", "a_start", "a_end", "b_start", "b_end" }`
-- **Out:** `{ "metric", "unit", "mean_a", "mean_b", "abs_change", "pct_change", "n_a", "n_b", "n_missing_a", "n_missing_b" }`
+- **Out:** `{ "metric", "unit", "mean_a", "mean_b", "abs_change", "pct_change", "n_a", "n_b", "n_missing_a", "n_missing_b", "tool_call_id" }`
 
 ### `get_baseline_and_anomalies`
 
 - **In:** `{ "metric", "window_days": int }` (default 30)
-- **Out:** `{ "metric", "baseline_mean", "baseline_std", "flagged": [ { "date", "value", "z_score" } ] }`
+- **Out:** `{ "metric", "baseline_mean", "baseline_std", "flagged": [ { "date", "value", "z_score" } ], "tool_call_id" }`
 
 ### `get_sleep_summary`
 
 - **In:** `{ "start", "end" }`
-- **Out:** `{ "nights": [ { "date", "duration_min", "deep_min", "rem_min", "light_min", "awake_min", "efficiency_pct" } ], "averages": { ... }, "n", "n_missing" }`
+- **Out:** `{ "nights": [ { "date", "duration_min", "deep_min", "rem_min", "light_min", "awake_min", "efficiency_pct" } ], "averages": { ... }, "n", "n_missing", "tool_call_id" }`
 
 ### `correlate_metrics`
 
 - **In:** `{ "metric_x", "metric_y", "start", "end" }`
-- **Out:** `{ "metric_x", "metric_y", "spearman_r", "n", "caveat": str }`
+- **Out:** `{ "metric_x", "metric_y", "spearman_r", "n", "caveat": str, "tool_call_id" }`
 
 ### `render_chart`
 
-- **In:** `{ "source_call_id": str, "kind": "line" | "bar" | "scatter", "title": str }`
+- **In:** `{ "source_call_id": str (optional), "kind": "line" | "bar" | "scatter", "title": str }`
 - **Out (ack):** `{ "ok": true, "chart_queued": true }`  
 - **Out (error):** `KIND_UNSUPPORTED` or `SOURCE_NOT_FOUND`  
-- Backend builds `ChartSpec` from the in-memory/store rows for `source_call_id` after the tool returns; emit SSE `chart` when ready.
+- A known `source_call_id` from this turn is used as given. If `source_call_id` is missing or unknown, the backend charts the latest successful `get_metric_series` or `get_sleep_summary` from the same turn. `SOURCE_NOT_FOUND` only when no such lookup exists.
+- Backend builds `ChartSpec` from the resolved source rows after the tool returns; emit SSE `chart` when ready.
 
 ## B3. Agent loop
 
@@ -306,7 +309,7 @@ States: `accept_request` → `load_history` → `model_call` ↔ `tool_execute` 
 
 ### System prompt
 
-Versioned file `agent/prompts/system.md` with `prompt_version` string (e.g. `sys_v1`). Include metric registry summary, safety rules, grounding rules, tool-call budget.
+Versioned file `agent/prompts/system.md` with `prompt_version` string (e.g. `sys_v2`). Include metric registry summary, safety rules, grounding rules, tool-call budget, the current date, instructions to use the current data year, and to pass the `tool_call_id` returned by a lookup into `render_chart`.
 
 ### ChartSpec
 

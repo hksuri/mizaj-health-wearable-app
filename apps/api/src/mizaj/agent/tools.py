@@ -345,7 +345,7 @@ def correlate_metrics(
 
 
 class RenderChartInput(BaseModel):
-    source_call_id: str
+    source_call_id: str | None = None
     kind: Literal["line", "bar", "scatter"]
     title: str = Field(min_length=1)
 
