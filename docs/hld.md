@@ -177,7 +177,7 @@ Each entry: context → decision → alternatives → consequences → status.
 ### D10 — Chart ownership and kind mismatch
 
 - **Context:** Model picks chart kind/title; backend owns points; mismatch undefined.
-- **Decision:** `render_chart(source_call_id, kind, title)` acknowledges intent; backend builds `ChartSpec` from stored rows and the registry. Unsupported kind for those rows returns a structured tool error the model can read.
+- **Decision:** `render_chart(source_call_id, kind, title)` acknowledges intent; backend builds `ChartSpec` from stored rows and the registry. Successful lookup results include `tool_call_id` so the model can pass that id. If `source_call_id` is missing or unknown, the backend charts the latest successful series or sleep lookup from the same turn. Unsupported kind for those rows returns a structured tool error the model can read.
 - **Alternatives:** Backend chooses kind; model invents points; silent omit of chart.
 - **Consequences:** Frontend only renders backend specs; downsample above 400 points with title note.
 - **Status:** proposed

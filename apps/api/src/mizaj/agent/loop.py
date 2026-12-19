@@ -22,9 +22,20 @@ from mizaj.agent.tools import ToolError
 from mizaj.config import settings
 from mizaj.db.models import MessageRow, TraceRow
 
-PROMPT_VERSION = "sys_v1"
+PROMPT_VERSION = "sys_v2"
 MAX_TOOL_CALLS = 4
 HISTORY_MESSAGES = 12
+LOOKUP_TOOLS = frozenset(
+    {
+        "list_available_metrics",
+        "get_metric_series",
+        "compare_periods",
+        "get_baseline_and_anomalies",
+        "get_sleep_summary",
+        "correlate_metrics",
+    }
+)
+CHARTABLE_LOOKUP_TOOLS = frozenset({"get_metric_series", "get_sleep_summary"})
 
 TOOL_SCHEMAS: list[ToolParam] = [
     {
@@ -98,28 +109,78 @@ TOOL_SCHEMAS: list[ToolParam] = [
     },
     {
         "name": "render_chart",
-        "description": "Request a chart from a prior tool result.",
+        "description": (
+            "Request a chart from a prior lookup. Pass the tool_call_id returned "
+            "by that lookup as source_call_id. If source_call_id is omitted or unknown, "
+            "the latest successful get_metric_series or get_sleep_summary from this turn is used."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "source_call_id": {"type": "string"},
+                "source_call_id": {
+                    "type": "string",
+                    "description": "tool_call_id returned by the lookup to chart",
+                },
                 "kind": {"type": "string", "enum": ["line", "bar", "scatter"]},
                 "title": {"type": "string"},
             },
-            "required": ["source_call_id", "kind", "title"],
+            "required": ["kind", "title"],
         },
     },
 ]
 
 
-def load_system_prompt() -> str:
+def load_system_prompt(today: date | None = None) -> str:
     path = Path(__file__).parent / "prompts" / "system.md"
     text = path.read_text(encoding="utf-8")
-    return text.replace("{{metrics}}", "\n".join(registry_prompt_lines()))
+    today = today or date.today()
+    return text.replace("{{metrics}}", "\n".join(registry_prompt_lines())).replace(
+        "{{today}}", today.isoformat()
+    )
 
 
 def _parse_date(value: str) -> date:
     return date.fromisoformat(value)
+
+
+def attach_tool_call_id(name: str, result: Any, call_id: str) -> Any:
+    """Copy a successful lookup result and include the Anthropic tool call id."""
+    if name not in LOOKUP_TOOLS or not isinstance(result, dict):
+        return result
+    return {**result, "tool_call_id": call_id}
+
+
+def resolve_chart_source(
+    stored: dict[str, dict[str, Any]],
+    args: dict[str, Any],
+    *,
+    ignore_id: str | None = None,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Resolve the rows a chart should use.
+
+    A known source_call_id from this turn is used as given. If the id is missing
+    or unknown, fall back to the latest successful get_metric_series or
+    get_sleep_summary stored in this turn.
+    """
+    raw_id = args.get("source_call_id")
+    source_id = raw_id.strip() if isinstance(raw_id, str) else ""
+    if source_id and source_id != ignore_id:
+        source = stored.get(source_id)
+        if source is not None:
+            return source_id, source
+
+    latest: tuple[str, dict[str, Any]] | None = None
+    for call_id, source in stored.items():
+        if call_id == ignore_id:
+            continue
+        if source.get("name") not in CHARTABLE_LOOKUP_TOOLS:
+            continue
+        if isinstance(source.get("result"), ToolError):
+            continue
+        latest = (call_id, source)
+    if latest is None:
+        return None, None
+    return latest
 
 
 def _execute_tool(
@@ -170,7 +231,7 @@ def _execute_tool(
         )
         return result, "pairs"
     if name == "render_chart":
-        source = stored.get(args["source_call_id"])
+        _source_id, source = resolve_chart_source(stored, args)
         if source is None:
             return (
                 ToolError(error_code="SOURCE_NOT_FOUND", message="Unknown source_call_id"),
@@ -288,6 +349,7 @@ async def run_chat_turn(
             args = block.input if isinstance(block.input, dict) else {}
             yield {"event": "tool_call", "data": {"id": block.id, "name": block.name, "args": args}}
             result, shape = _execute_tool(gold, block.name, args, stored_results)
+            result = attach_tool_call_id(block.name, result, block.id)
             payload = result.model_dump() if isinstance(result, ToolError) else result
             stored_results[block.id] = {
                 "result": result,
@@ -310,10 +372,9 @@ async def run_chat_turn(
                 and isinstance(result, dict)
                 and result.get("chart_queued")
             ):
-                source_id = str(args["source_call_id"])
+                _source_id, source = resolve_chart_source(stored_results, args, ignore_id=block.id)
                 kind = cast(Literal["line", "bar", "scatter"], args["kind"])
                 title = str(args["title"])
-                source = stored_results.get(source_id)
                 if source:
                     rows, y_label, series_name = _chart_rows_from_source(source)
                     chart_spec = build_chart_spec(
