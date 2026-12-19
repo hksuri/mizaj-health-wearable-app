@@ -11,7 +11,7 @@ Mizaj is local-first and single-user.
 
 ## What leaves your machine
 
-- Chat turns send the system prompt, recent user/assistant text, tool schemas, and **tool results** to the Anthropic API (default: daily aggregates).
+- Chat turns send the system prompt, recent user/assistant text, replayed prior-turn tool results from that recent window, tool schemas, and **this turn's tool results** to the Anthropic API (default: daily aggregates).
 - Eval scenario generation / judging, when run, also sends synthetic-persona prompts and answers to Anthropic.
 - Google Health API calls during ingest send OAuth access tokens to Google and download your consented health data into local bronze files.
 

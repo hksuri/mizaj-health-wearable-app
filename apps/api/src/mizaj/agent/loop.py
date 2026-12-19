@@ -4,7 +4,7 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -22,7 +22,7 @@ from mizaj.agent.tools import ToolError
 from mizaj.config import settings
 from mizaj.db.models import MessageRow, TraceRow
 
-PROMPT_VERSION = "sys_v2"
+PROMPT_VERSION = "sys_v3"
 MAX_TOOL_CALLS = 4
 HISTORY_MESSAGES = 12
 LOOKUP_TOOLS = frozenset(
@@ -36,6 +36,13 @@ LOOKUP_TOOLS = frozenset(
     }
 )
 CHARTABLE_LOOKUP_TOOLS = frozenset({"get_metric_series", "get_sleep_summary"})
+TOOL_SHAPES = {
+    "get_metric_series": "series",
+    "compare_periods": "series",
+    "get_baseline_and_anomalies": "series",
+    "get_sleep_summary": "sleep",
+    "correlate_metrics": "pairs",
+}
 
 TOOL_SCHEMAS: list[ToolParam] = [
     {
@@ -112,7 +119,8 @@ TOOL_SCHEMAS: list[ToolParam] = [
         "description": (
             "Request a chart from a prior lookup. Pass the tool_call_id returned "
             "by that lookup as source_call_id. If source_call_id is omitted or unknown, "
-            "the latest successful get_metric_series or get_sleep_summary from this turn is used."
+            "the latest successful get_metric_series or get_sleep_summary from this turn "
+            "or a replayed prior turn is used."
         ),
         "input_schema": {
             "type": "object",
@@ -158,9 +166,9 @@ def resolve_chart_source(
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Resolve the rows a chart should use.
 
-    A known source_call_id from this turn is used as given. If the id is missing
-    or unknown, fall back to the latest successful get_metric_series or
-    get_sleep_summary stored in this turn.
+    A known source_call_id from this turn or a replayed prior turn is used as
+    given. If the id is missing or unknown, fall back to the latest successful
+    get_metric_series or get_sleep_summary stored in this conversation window.
     """
     raw_id = args.get("source_call_id")
     source_id = raw_id.strip() if isinstance(raw_id, str) else ""
@@ -175,7 +183,7 @@ def resolve_chart_source(
             continue
         if source.get("name") not in CHARTABLE_LOOKUP_TOOLS:
             continue
-        if isinstance(source.get("result"), ToolError):
+        if _is_error_payload(source.get("result")):
             continue
         latest = (call_id, source)
     if latest is None:
@@ -255,10 +263,144 @@ def _summarize(result: Any) -> str:
     return "ok"
 
 
+_last_stamp: datetime | None = None
+
+
+def _utcnow() -> datetime:
+    """Return a strictly increasing naive UTC timestamp for SQLite ordering."""
+    global _last_stamp
+    now = datetime.now(UTC).replace(tzinfo=None)
+    if _last_stamp is not None and now <= _last_stamp:
+        now = _last_stamp + timedelta(microseconds=1)
+    _last_stamp = now
+    return now
+
+
+def _is_error_payload(payload: Any) -> bool:
+    if isinstance(payload, ToolError):
+        return True
+    return isinstance(payload, dict) and payload.get("ok") is False and "error_code" in payload
+
+
+def _parse_tool_trace(raw: str | None) -> list[dict[str, Any]]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    calls: list[dict[str, Any]] = []
+    for item in parsed:
+        if isinstance(item, dict) and item.get("id") and item.get("name"):
+            calls.append(item)
+    return calls
+
+
+def _replay_blocks(
+    calls: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    tool_uses: list[dict[str, Any]] = []
+    tool_results: list[dict[str, Any]] = []
+    for call in calls:
+        call_id = str(call["id"])
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        payload = call.get("result")
+        tool_uses.append(
+            {
+                "type": "tool_use",
+                "id": call_id,
+                "name": str(call["name"]),
+                "input": args,
+            }
+        )
+        tool_results.append(
+            {
+                "type": "tool_result",
+                "tool_use_id": call_id,
+                "content": json.dumps(payload, default=str),
+                "is_error": _is_error_payload(payload),
+            }
+        )
+    return tool_uses, tool_results
+
+
+def _take_matching_trace(
+    traces: list[TraceRow], start: int, question: str, answer: str
+) -> tuple[TraceRow | None, int]:
+    for index in range(start, len(traces)):
+        trace = traces[index]
+        if trace.question == question and trace.answer == answer:
+            return trace, index + 1
+    return None, start
+
+
+def load_history_for_turn(
+    db: Session, session_id: str
+) -> tuple[list[dict[str, Any]], list[Any], dict[str, dict[str, Any]]]:
+    """Rebuild the recent conversation, replaying prior-turn tool payloads.
+
+    Returns Anthropic messages for the history window, the tool result payloads
+    from those turns, and stored lookup rows keyed by original tool call id.
+    """
+    history = (
+        db.query(MessageRow)
+        .filter(MessageRow.session_id == session_id)
+        .order_by(MessageRow.created_at.asc(), MessageRow.id.asc())
+        .all()
+    )
+    conversation = [m for m in history if m.role in {"user", "assistant"}]
+    recent = conversation[-HISTORY_MESSAGES:]
+    traces = (
+        db.query(TraceRow)
+        .filter(TraceRow.session_id == session_id)
+        .order_by(TraceRow.created_at.asc(), TraceRow.trace_id.asc())
+        .all()
+    )
+
+    messages: list[dict[str, Any]] = []
+    prior_results: list[Any] = []
+    prior_stored: dict[str, dict[str, Any]] = {}
+    trace_index = 0
+    index = 0
+    while index < len(recent):
+        current = recent[index]
+        nxt = recent[index + 1] if index + 1 < len(recent) else None
+        if current.role == "user" and nxt is not None and nxt.role == "assistant":
+            messages.append({"role": "user", "content": current.content})
+            trace, trace_index = _take_matching_trace(
+                traces, trace_index, current.content, nxt.content
+            )
+            calls = _parse_tool_trace(trace.tool_calls_json if trace is not None else None)
+            if calls:
+                tool_uses, tool_results = _replay_blocks(calls)
+                messages.append({"role": "assistant", "content": tool_uses})
+                messages.append({"role": "user", "content": tool_results})
+                for call in calls:
+                    payload = call.get("result")
+                    prior_results.append(payload)
+                    call_id = str(call["id"])
+                    name = str(call["name"])
+                    if name in LOOKUP_TOOLS and not _is_error_payload(payload):
+                        prior_stored[call_id] = {
+                            "result": payload,
+                            "shape": TOOL_SHAPES.get(name),
+                            "name": name,
+                            "args": call.get("args") if isinstance(call.get("args"), dict) else {},
+                        }
+            messages.append({"role": "assistant", "content": nxt.content})
+            index += 2
+            continue
+        messages.append({"role": current.role, "content": current.content})
+        index += 1
+    return messages, prior_results, prior_stored
+
+
 def _chart_rows_from_source(source: dict[str, Any]) -> tuple[list[dict[str, Any]], str, str]:
     payload = source["result"]
     shape = source.get("shape")
-    if isinstance(payload, ToolError):
+    if _is_error_payload(payload):
         return [], "value", "Series"
     if shape == "series" and "rows" in payload:
         return payload["rows"], payload.get("unit", "value"), payload.get("metric", "Series")
@@ -285,22 +427,21 @@ async def run_chat_turn(
     client = client or AsyncAnthropic(api_key=settings.anthropic_api_key)
     trace_id = str(uuid.uuid4())
 
-    history = (
-        db.query(MessageRow)
-        .filter(MessageRow.session_id == session_id)
-        .order_by(MessageRow.created_at.asc())
-        .all()
-    )
-    recent = history[-HISTORY_MESSAGES:]
-    messages: list[dict[str, Any]] = [
-        {"role": m.role, "content": m.content} for m in recent if m.role in {"user", "assistant"}
-    ]
+    messages, prior_tool_results, prior_stored = load_history_for_turn(db, session_id)
     messages.append({"role": "user", "content": question})
 
-    db.add(MessageRow(id=str(uuid.uuid4()), session_id=session_id, role="user", content=question))
+    db.add(
+        MessageRow(
+            id=str(uuid.uuid4()),
+            session_id=session_id,
+            role="user",
+            content=question,
+            created_at=_utcnow(),
+        )
+    )
     db.commit()
 
-    stored_results: dict[str, dict[str, Any]] = {}
+    stored_results: dict[str, dict[str, Any]] = dict(prior_stored)
     tool_trace: list[dict[str, Any]] = []
     answer_parts: list[str] = []
     chart_spec: dict[str, Any] | None = None
@@ -395,12 +536,19 @@ async def run_chat_turn(
         messages.append({"role": "user", "content": tool_results_content})
 
     answer = "".join(answer_parts).strip()
-    ungrounded = find_ungrounded(answer, [t["result"] for t in tool_trace])
+    ungrounded = find_ungrounded(answer, [*prior_tool_results, *[t["result"] for t in tool_trace]])
     cost = estimate_cost_usd(model, input_tokens, output_tokens)
     latency_ms = int((time.perf_counter() - started) * 1000)
+    finished_at = _utcnow()
 
     db.add(
-        MessageRow(id=str(uuid.uuid4()), session_id=session_id, role="assistant", content=answer)
+        MessageRow(
+            id=str(uuid.uuid4()),
+            session_id=session_id,
+            role="assistant",
+            content=answer,
+            created_at=finished_at,
+        )
     )
     db.add(
         TraceRow(
@@ -417,6 +565,7 @@ async def run_chat_turn(
             cost_usd=cost,
             latency_ms=latency_ms,
             ungrounded_numbers_json=json.dumps(ungrounded) if ungrounded else None,
+            created_at=finished_at,
         )
     )
     db.commit()

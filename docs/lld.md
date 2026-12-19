@@ -294,7 +294,7 @@ Successful lookup results include `"tool_call_id"`: the Anthropic tool-use id fo
 - **In:** `{ "source_call_id": str (optional), "kind": "line" | "bar" | "scatter", "title": str }`
 - **Out (ack):** `{ "ok": true, "chart_queued": true }`  
 - **Out (error):** `KIND_UNSUPPORTED` or `SOURCE_NOT_FOUND`  
-- A known `source_call_id` from this turn is used as given. If `source_call_id` is missing or unknown, the backend charts the latest successful `get_metric_series` or `get_sleep_summary` from the same turn. `SOURCE_NOT_FOUND` only when no such lookup exists.
+- A known `source_call_id` from this turn or a replayed prior turn in the history window is used as given. If `source_call_id` is missing or unknown, the backend charts the latest successful `get_metric_series` or `get_sleep_summary` from this turn or that replayed window. `SOURCE_NOT_FOUND` only when no such lookup exists.
 - Backend builds `ChartSpec` from the resolved source rows after the tool returns; emit SSE `chart` when ready.
 
 ## B3. Agent loop
@@ -303,13 +303,14 @@ States: `accept_request` → `load_history` → `model_call` ↔ `tool_execute` 
 
 ### History truncation (HLD D9)
 
-- Persist all user/assistant text messages for the session in SQLite.
+- Persist all user/assistant text messages for the session in SQLite. Persist each turn's tool calls and results on the trace.
 - On each turn, send at most the last **12** text messages (6 pairs) plus the new user message.
-- Never include prior tool_result payloads in the Anthropic messages array; tools must be re-invoked.
+- Replay matching prior-turn `tool_use` / `tool_result` blocks from traces for turns inside that window, so the next reply can ground numbers that an earlier tool already returned. Re-query tools when the follow-up needs different data.
+- Number grounding for the new answer may use this turn's tool results and those replayed prior-turn payloads.
 
 ### System prompt
 
-Versioned file `agent/prompts/system.md` with `prompt_version` string (e.g. `sys_v2`). Include metric registry summary, safety rules, grounding rules, tool-call budget, the current date, instructions to use the current data year, and to pass the `tool_call_id` returned by a lookup into `render_chart`.
+Versioned file `agent/prompts/system.md` with `prompt_version` string (e.g. `sys_v3`). Include metric registry summary, safety rules, grounding rules (including prior-turn tool results replayed into the conversation), tool-call budget, the current date, instructions to use the current data year, and to pass the `tool_call_id` returned by a lookup into `render_chart`.
 
 ### ChartSpec
 
@@ -411,7 +412,7 @@ Bind: `127.0.0.1`.
 | `ungrounded_numbers_json` | text nullable |
 | `created_at` | timestamp |
 
-Number grounding (HLD D11): after the answer is complete, extract numeric tokens from the answer (see Part C rules); compare to numbers present in tool results; store mismatches in `ungrounded_numbers_json` without blocking the response.
+Number grounding (HLD D11): after the answer is complete, extract numeric tokens from the answer (see Part C rules); compare to numbers present in this turn's tool results and in replayed prior-turn tool results from the history window; store mismatches in `ungrounded_numbers_json` without blocking the response.
 
 ### Config / pricing
 
@@ -497,7 +498,7 @@ Phase 2/3 acceptance uses the **v1 (100)** column. Growing to 500 is append-only
 1. Extract candidates from the answer with regex for integers and decimals (optional leading sign).
 2. **Exclude:** ISO dates (`YYYY-MM-DD`), lone years (`20xx`) when adjacent to month names or date context, list indices in "1." numbering if clearly enumerated steps.
 3. Normalize: allow absolute relative tolerance `max(0.5, 0.5% of tool value)` for floats; integers must match exactly after rounding tool floats to nearest int when the answer uses integers.
-4. A number is grounded if it equals some number in any tool_result payload for that turn (same tolerance), or appears in chart point values derived from those tools.
+4. A number is grounded if it equals some number in any tool_result payload for that turn or in a replayed prior-turn tool_result from the history window (same tolerance), or appears in chart point values derived from those tools.
 5. `numbers_grounded_ok` is false if any extracted answer number fails. Deterministic check failures fail the scenario in CI smoke sets.
 
 ### Expected tools
