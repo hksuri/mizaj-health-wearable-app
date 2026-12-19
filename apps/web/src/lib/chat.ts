@@ -103,19 +103,49 @@ export function homeDeltaTone(metric: LatestMetric): "ok" | "warn" | "faint" {
   return improved ? "ok" : "warn";
 }
 
+const SPARK_WIDTH = 120;
+const SPARK_PAD_X = 4;
+
 export function sparklinePoints(series: { value: number }[]): string {
   if (series.length < 2) return "";
   const values = series.map((p) => p.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
+  const inner = SPARK_WIDTH - SPARK_PAD_X * 2;
   return values
     .map((value, i) => {
-      const x = (i / (values.length - 1)) * 120;
+      const x = SPARK_PAD_X + (i / (values.length - 1)) * inner;
       const y = 30 - ((value - min) / span) * 26;
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
+}
+
+export function formatSparkDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  return `${match[2]}/${match[3]}`;
+}
+
+export function sparklineRange(
+  series: { date: string }[],
+): { start: string; end: string } | null {
+  if (series.length < 2) return null;
+  return {
+    start: formatSparkDate(series[0].date),
+    end: formatSparkDate(series[series.length - 1].date),
+  };
+}
+
+export function sparklineEnd(points: string): { x: number; y: number } | null {
+  const last = points.trim().split(/\s+/).at(-1);
+  if (!last) return null;
+  const [xText, yText] = last.split(",");
+  const x = Number(xText);
+  const y = Number(yText);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x, y };
 }
 
 export async function streamChat(

@@ -112,6 +112,160 @@ body {
   font-weight: 600;
 }
 
+button:not(:disabled) {
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out,
+    border-color 140ms ease-out,
+    filter 140ms ease-out,
+    transform 120ms ease-out,
+    opacity 140ms ease-out;
+}
+
+button:not(:disabled):hover {
+  filter: brightness(0.97);
+}
+
+.dark button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+html,
+body,
+.girih-bg,
+main,
+aside,
+nav,
+.home-card,
+.tool-chip {
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out;
+}
+
+.m-rise {
+  animation: m-rise 180ms ease-out both;
+}
+
+.home-card {
+  animation: m-rise 200ms ease-out both;
+}
+
+.spark-draw {
+  animation: spark-draw 420ms ease-out both;
+}
+
+.spark-end-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: spark-end-blink 1.8s ease-in-out infinite;
+}
+
+.tool-dot {
+  transition: background-color 160ms ease-out, transform 160ms ease-out;
+}
+
+.tool-chip li {
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+
+.sidebar-backdrop,
+.sidebar-shell {
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+}
+
+@media (max-width: 1023px) {
+  .sidebar-backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .sidebar-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sidebar-shell {
+    position: fixed;
+    top: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: 20;
+    width: min(280px, calc(100vw - 24px));
+    opacity: 0;
+    transform: translateX(-8px);
+    pointer-events: none;
+  }
+
+  .sidebar-shell.is-open {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+@keyframes m-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spark-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes spark-end-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .spark-draw {
+    clip-path: none;
+  }
+
+  .spark-end-dot {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

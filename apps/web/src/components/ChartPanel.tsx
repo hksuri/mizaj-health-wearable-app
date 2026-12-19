@@ -92,7 +92,7 @@ export function ChartPanel({
   );
 
   return (
-    <figure className="rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] p-4">
+    <figure className="m-rise rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] p-4">
       <div className="mb-3 flex items-start gap-3">
         <figcaption className="text-sm font-semibold text-[var(--m-text)]">
           {chart.title}
@@ -101,7 +101,7 @@ export function ChartPanel({
           <button
             type="button"
             onClick={onPin}
-            className="ml-auto flex h-[30px] items-center gap-1.5 rounded-lg border border-[var(--m-hair)] px-2.5 text-xs text-[var(--m-text)]"
+            className="ml-auto flex h-[30px] items-center gap-1.5 rounded-lg border border-[var(--m-hair)] px-2.5 text-xs text-[var(--m-text)] hover:bg-[var(--m-chip)]"
           >
             <svg
               aria-hidden

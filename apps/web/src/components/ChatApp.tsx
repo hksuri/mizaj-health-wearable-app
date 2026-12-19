@@ -20,7 +20,9 @@ import {
   formatHomeDelta,
   formatHomeMetric,
   homeDeltaTone,
+  sparklineEnd,
   sparklinePoints,
+  sparklineRange,
   streamChat,
   type ChartSpec,
   type ChatMessage,
@@ -98,6 +100,7 @@ export function ChatApp() {
   const [traceOn, setTraceOn] = useState(true);
   const [railOn, setRailOn] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [narrow, setNarrow] = useState(false);
   const [pinned, setPinned] = useState<ChartSpec | null>(null);
   const [homeMetrics, setHomeMetrics] = useState<LatestMetric[] | null>(null);
   const nowMs = useSyncExternalStore(subscribeClock, getClientNow, getServerNow);
@@ -107,6 +110,14 @@ export function ChatApp() {
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, busy]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -270,20 +281,20 @@ export function ChatApp() {
       />
 
       <div className="relative flex min-h-screen flex-col gap-3 p-3 lg:flex-row">
-        {sidebarOpen ? (
-          <button
-            type="button"
-            aria-label="Dismiss sidebar"
-            className="fixed inset-0 z-10 bg-black/30 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-        ) : null}
+        <button
+          type="button"
+          aria-label="Dismiss sidebar"
+          className={`sidebar-backdrop fixed inset-0 z-10 bg-black/30 lg:hidden ${
+            sidebarOpen ? "is-open" : ""
+          }`}
+          onClick={() => setSidebarOpen(false)}
+          tabIndex={sidebarOpen ? 0 : -1}
+        />
         <div
-          className={`${
-            sidebarOpen
-              ? "fixed bottom-3 left-3 top-3 z-20 w-[min(280px,calc(100vw-24px))]"
-              : "hidden"
-          } lg:static lg:flex lg:w-[260px] lg:shrink-0`}
+          className={`sidebar-shell lg:static lg:flex lg:w-[260px] lg:shrink-0 ${
+            sidebarOpen ? "is-open" : ""
+          }`}
+          aria-hidden={narrow && !sidebarOpen}
         >
           <Sidebar
             sessions={sessions}
@@ -303,7 +314,7 @@ export function ChatApp() {
               type="button"
               aria-label="Open sidebar"
               onClick={() => setSidebarOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--m-hair)] lg:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--m-hair)] hover:bg-[var(--m-chip)] lg:hidden"
             >
               <svg
                 aria-hidden
@@ -332,7 +343,7 @@ export function ChatApp() {
                   type="button"
                   aria-pressed={traceOn}
                   onClick={() => setTraceOn((v) => !v)}
-                  className="flex h-9 items-center gap-1.5 rounded-[10px] border border-[var(--m-hair)] px-3 text-[13px]"
+                  className="flex h-9 items-center gap-1.5 rounded-[10px] border border-[var(--m-hair)] px-3 text-[13px] hover:bg-[var(--m-chip)]"
                   style={{ background: traceOn ? "var(--m-sel)" : "transparent" }}
                 >
                   <svg
@@ -357,7 +368,7 @@ export function ChatApp() {
                 aria-label="Toggle insights panel"
                 aria-pressed={railOn}
                 onClick={() => setRailOn((v) => !v)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--m-hair)]"
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--m-hair)] hover:bg-[var(--m-chip)]"
                 style={{ background: railOn && !empty ? "var(--m-sel)" : "transparent" }}
               >
                 <svg
@@ -435,7 +446,10 @@ export function ChatApp() {
                     const emptyCard = metric.value == null;
                     const delta = formatHomeDelta(metric);
                     const tone = homeDeltaTone(metric);
-                    const points = sparklinePoints(metric.series ?? []);
+                    const series = metric.series ?? [];
+                    const points = sparklinePoints(series);
+                    const end = sparklineEnd(points);
+                    const range = sparklineRange(series);
                     const toneColor =
                       tone === "ok"
                         ? "var(--m-ok)"
@@ -445,7 +459,7 @@ export function ChatApp() {
                     return (
                       <div
                         key={metric.id}
-                        className="flex flex-col gap-0.5 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 shadow-[var(--m-shadow)]"
+                        className={`${homeMetrics ? "home-card" : ""} flex flex-col gap-0.5 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 shadow-[var(--m-shadow)]`}
                       >
                         <div className="flex items-center text-xs text-[var(--m-muted)]">
                           {metric.label}
@@ -463,30 +477,21 @@ export function ChatApp() {
                             <span className="text-xs text-[var(--m-faint)]">{formatted.unit}</span>
                           ) : null}
                         </div>
-                        {points ? (
-                          <svg
-                            aria-hidden
-                            viewBox="0 0 120 32"
-                            preserveAspectRatio="none"
-                            className="mt-1 h-7 w-full overflow-visible"
-                          >
-                            <polyline
-                              points={points}
-                              fill="none"
-                              stroke="var(--m-accent)"
-                              strokeWidth="1.5"
-                              strokeLinejoin="round"
-                              vectorEffect="non-scaling-stroke"
-                            />
-                          </svg>
+                        {points && end ? (
+                          <HomeSparkline points={points} end={end} color={toneColor} />
                         ) : null}
-                        <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">
-                          {homeMetrics == null
-                            ? "Loading latest"
-                            : emptyCard
-                              ? "No data"
-                              : metric.date}
-                        </div>
+                        {homeMetrics == null ? (
+                          <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">Loading latest</div>
+                        ) : emptyCard ? (
+                          <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">No data</div>
+                        ) : range ? (
+                          <div className="mt-1 flex items-center justify-between text-[11.5px] text-[var(--m-faint)]">
+                            <span>{range.start}</span>
+                            <span>{range.end}</span>
+                          </div>
+                        ) : metric.date ? (
+                          <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">{metric.date}</div>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -500,7 +505,7 @@ export function ChatApp() {
                         key={prompt.text}
                         type="button"
                         onClick={() => void send(prompt.text)}
-                        className="flex flex-col gap-2 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 text-left"
+                        className="flex flex-col gap-2 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 text-left hover:bg-[var(--m-sel)]"
                       >
                         <span className="self-start rounded-md bg-[var(--m-accent-soft)] px-1.5 py-px font-[family-name:var(--font-mono)] text-[11px] text-[var(--m-accent)]">
                           {prompt.tag}
@@ -520,7 +525,7 @@ export function ChatApp() {
                   onKeyDown={onComposerKey}
                 />
                 <p className="-mt-4 text-center text-[11.5px] text-[var(--m-faint)]">
-                  Trends and patterns only — not medical advice.
+                  Trends and patterns only. Not medical advice.
                 </p>
               </div>
             </div>
@@ -529,7 +534,7 @@ export function ChatApp() {
               <div ref={listRef} className="flex-1 overflow-y-auto px-6 py-7">
                 <div className="mx-auto flex max-w-[780px] flex-col gap-4">
                   {messages.map((m) => (
-                    <div key={m.id} className="flex flex-col gap-2">
+                    <div key={m.id} className="m-rise flex flex-col gap-2">
                       {m.role === "user" ? (
                         <div className="max-w-[80%] self-end rounded-[14px_14px_4px_14px] border border-[var(--m-hair)] bg-[var(--m-sel)] px-3.5 py-2.5">
                           {m.content}
@@ -537,7 +542,7 @@ export function ChatApp() {
                       ) : (
                         <>
                           {traceOn && m.tools && m.tools.length > 0 ? (
-                            <div className="overflow-hidden rounded-xl border border-[var(--m-hair)] bg-[var(--m-glass2)]">
+                            <div className="tool-chip overflow-hidden rounded-xl border border-[var(--m-hair)] bg-[var(--m-glass2)]">
                               <div className="flex items-center gap-2 border-b border-[var(--m-hair)] px-3 py-2 text-xs text-[var(--m-muted)]">
                                 <span className="font-medium text-[var(--m-text)]">
                                   {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
@@ -545,9 +550,20 @@ export function ChatApp() {
                               </div>
                               <ul className="font-[family-name:var(--font-mono)] text-xs">
                                 {m.tools.map((t) => (
-                                  <li key={t.id} className="flex items-center gap-2.5 px-3 py-2">
+                                  <li
+                                    key={t.id}
+                                    className="flex items-center gap-2.5 px-3 py-2"
+                                    style={{
+                                      background:
+                                        t.ok === false
+                                          ? "color-mix(in srgb, var(--m-bad) 8%, transparent)"
+                                          : t.ok
+                                            ? "color-mix(in srgb, var(--m-ok) 8%, transparent)"
+                                            : "transparent",
+                                    }}
+                                  >
                                     <span
-                                      className="h-2 w-2 shrink-0 rounded-full"
+                                      className="tool-dot h-2 w-2 shrink-0 rounded-full"
                                       style={{
                                         background:
                                           t.ok === false
@@ -605,7 +621,7 @@ export function ChatApp() {
                     onKeyDown={onComposerKey}
                   />
                   <p className="mt-2 text-center text-[11.5px] text-[var(--m-faint)]">
-                    Trends and patterns only — not medical advice. Numbers are checked against
+                    Trends and patterns only. Not medical advice. Numbers are checked against
                     tool results.
                   </p>
                 </div>
@@ -649,6 +665,45 @@ export function ChatApp() {
           </aside>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function HomeSparkline({
+  points,
+  end,
+  color,
+}: {
+  points: string;
+  end: { x: number; y: number };
+  color: string;
+}) {
+  return (
+    <div className="relative mt-1 h-7 w-full overflow-visible">
+      <svg
+        aria-hidden
+        viewBox="0 0 120 32"
+        preserveAspectRatio="none"
+        className="spark-draw h-full w-full overflow-visible"
+      >
+        <polyline
+          points={points}
+          fill="none"
+          stroke="var(--m-accent)"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <span
+        aria-hidden
+        className="spark-end-dot"
+        style={{
+          left: `${(end.x / 120) * 100}%`,
+          top: `${(end.y / 32) * 100}%`,
+          background: color,
+        }}
+      />
     </div>
   );
 }
@@ -698,14 +753,19 @@ function Composer({
         <span className="flex h-8 items-center gap-1.5 rounded-[9px] border border-[var(--m-hair)] bg-[var(--m-chip)] px-2.5 text-[12.5px] text-[var(--m-muted)]">
           All metrics
         </span>
-        <span className="ml-auto font-[family-name:var(--font-mono)] text-[11.5px] text-[var(--m-faint)]">
-          haiku-5.5 · ≤4 tools
-        </span>
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <span className="flex h-8 items-center rounded-[9px] border border-[var(--m-hair)] bg-[var(--m-chip)] px-2.5 text-[12.5px] font-medium text-[var(--m-text)]">
+            Haiku 5.5
+          </span>
+          <span className="flex h-8 items-center rounded-[9px] border border-[var(--m-hair)] bg-[var(--m-accent-soft)] px-2.5 text-[12.5px] font-medium text-[var(--m-accent)]">
+            Up to 4 tools
+          </span>
+        </div>
         <button
           type="submit"
           aria-label="Send"
           disabled={busy || !input.trim()}
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--m-accent)] text-[var(--m-on-accent)] disabled:opacity-50"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--m-accent)] text-[var(--m-on-accent)] hover:brightness-110 disabled:opacity-50"
         >
           <svg
             aria-hidden

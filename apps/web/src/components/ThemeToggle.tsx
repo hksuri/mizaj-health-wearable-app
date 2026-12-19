@@ -16,7 +16,7 @@ export function ThemeToggle() {
         aria-label="Light mode"
         aria-pressed={light}
         onClick={() => setTheme("light")}
-        className="flex h-[30px] w-[34px] items-center justify-center rounded-lg"
+        className="flex h-[30px] w-[34px] items-center justify-center rounded-lg hover:bg-[var(--m-glass2)]"
         style={{
           background: light ? "var(--m-glass2)" : "transparent",
           color: light ? "var(--m-text)" : "var(--m-faint)",
@@ -41,7 +41,7 @@ export function ThemeToggle() {
         aria-label="Dark mode"
         aria-pressed={!light}
         onClick={() => setTheme("dark")}
-        className="flex h-[30px] w-[34px] items-center justify-center rounded-lg"
+        className="flex h-[30px] w-[34px] items-center justify-center rounded-lg hover:bg-[var(--m-glass2)]"
         style={{
           background: light ? "transparent" : "var(--m-glass2)",
           color: light ? "var(--m-faint)" : "var(--m-text)",

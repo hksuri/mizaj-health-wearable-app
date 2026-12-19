@@ -45,7 +45,7 @@ export function Sidebar({
             type="button"
             aria-label="Close sidebar"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--m-muted)] lg:hidden"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--m-muted)] hover:bg-[var(--m-chip)] lg:hidden"
           >
             ×
           </button>
@@ -55,7 +55,7 @@ export function Sidebar({
       <button
         type="button"
         onClick={onNewChat}
-        className="flex h-10 items-center gap-2 rounded-[11px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3 font-medium text-[var(--m-text)] shadow-[var(--m-shadow)]"
+        className="flex h-10 items-center gap-2 rounded-[11px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3 font-medium text-[var(--m-text)] shadow-[var(--m-shadow)] hover:bg-[var(--m-sel)]"
       >
         <svg
           aria-hidden
@@ -140,14 +140,28 @@ export function Sidebar({
                     key={item.id}
                     type="button"
                     onClick={() => onSelect(item.id)}
-                    className="truncate rounded-lg px-2.5 py-[7px] text-left"
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left hover:bg-[var(--m-chip)]"
                     style={{
                       background: active ? "var(--m-sel)" : "transparent",
                       color: active ? "var(--m-text)" : "var(--m-muted)",
                       fontWeight: active ? 500 : 400,
                     }}
                   >
-                    {item.title}
+                    <svg
+                      aria-hidden
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0"
+                    >
+                      <path d="M4 5h16v11H9l-5 4z" />
+                    </svg>
+                    <span className="min-w-0 truncate">{item.title}</span>
                   </button>
                 );
               })}
