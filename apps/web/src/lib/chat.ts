@@ -91,7 +91,7 @@ export function formatHomeDelta(metric: LatestMetric): string | null {
     return "0m";
   }
   if (metric.id === "steps") return `${signed(metric.delta, 0)}%`;
-  if (metric.id === "resting_hr_bpm") return signed(metric.delta, 1);
+  if (metric.id === "resting_hr_bpm") return `${signed(metric.delta, 1)}%`;
   if (metric.id === "active_min") return signed(metric.delta, 0);
   return signed(metric.delta, 1);
 }

@@ -114,7 +114,7 @@ def latest_home_metrics(
         prior_mean = _mean(prior) if len(prior) == CHANGE_WINDOW else None
         delta = None
         if recent_mean is not None and prior_mean is not None:
-            if metric == "steps":
+            if metric in {"steps", "resting_hr_bpm"}:
                 delta = None if prior_mean == 0 else (recent_mean - prior_mean) / prior_mean * 100
             else:
                 delta = recent_mean - prior_mean

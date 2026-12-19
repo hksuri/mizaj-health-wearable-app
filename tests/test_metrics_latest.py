@@ -74,6 +74,35 @@ def test_home_metrics_skip_today_partial_day(tmp_path: Path) -> None:
         gold.close()
 
 
+def test_resting_hr_delta_is_percent_of_prior_week(tmp_path: Path) -> None:
+    published = tmp_path / "rhr.duckdb"
+    con = duckdb.connect(str(published))
+    rows = []
+    for day in range(1, 8):
+        rows.append(f"(DATE '2026-12-{day:02d}', 8000, 40, 60.0, 420.0, 90.0)")
+    for day in range(8, 15):
+        rows.append(f"(DATE '2026-12-{day:02d}', 8000, 40, 66.0, 420.0, 90.0)")
+    con.execute(
+        f"""
+        CREATE TABLE daily_summary AS
+        SELECT * FROM (
+          VALUES {", ".join(rows)}
+        ) AS t(date, steps, active_min, resting_hr_bpm, sleep_min, sleep_efficiency_pct)
+        """
+    )
+    con.close()
+    gold = duckdb.connect(str(published), read_only=True)
+    try:
+        out = latest_home_metrics(gold, today=date(2026, 12, 15))
+        by_id = {m["id"]: m for m in out["metrics"]}
+        assert by_id["resting_hr_bpm"]["delta"] == 10.0
+        assert by_id["steps"]["delta"] == 0.0
+        assert by_id["sleep_min"]["delta"] == 0.0
+        assert by_id["active_min"]["delta"] == 0.0
+    finally:
+        gold.close()
+
+
 def test_latest_home_metrics_null_when_column_empty(tmp_path: Path) -> None:
     published = tmp_path / "empty.duckdb"
     con = duckdb.connect(str(published))
