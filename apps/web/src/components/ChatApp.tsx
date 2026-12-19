@@ -16,7 +16,10 @@ import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   fetchLatestMetrics,
+  formatHomeDelta,
   formatHomeMetric,
+  homeDeltaTone,
+  sparklinePoints,
   streamChat,
   type ChartSpec,
   type ChatMessage,
@@ -389,20 +392,68 @@ export function ChatApp() {
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
                   {(
                     homeMetrics ?? [
-                      { id: "resting_hr_bpm", label: "Resting HR", value: null, unit: "bpm", date: null },
-                      { id: "sleep_min", label: "Sleep", value: null, unit: "min", date: null },
-                      { id: "steps", label: "Steps", value: null, unit: "steps", date: null },
-                      { id: "active_min", label: "Active", value: null, unit: "min", date: null },
+                      {
+                        id: "resting_hr_bpm",
+                        label: "Resting HR",
+                        value: null,
+                        unit: "bpm",
+                        date: null,
+                        delta: null,
+                        series: [],
+                      },
+                      {
+                        id: "sleep_min",
+                        label: "Sleep",
+                        value: null,
+                        unit: "min",
+                        date: null,
+                        delta: null,
+                        series: [],
+                      },
+                      {
+                        id: "steps",
+                        label: "Steps",
+                        value: null,
+                        unit: "steps",
+                        date: null,
+                        delta: null,
+                        series: [],
+                      },
+                      {
+                        id: "active_min",
+                        label: "Active",
+                        value: null,
+                        unit: "min",
+                        date: null,
+                        delta: null,
+                        series: [],
+                      },
                     ]
                   ).map((metric) => {
                     const formatted = formatHomeMetric(metric);
                     const emptyCard = metric.value == null;
+                    const delta = formatHomeDelta(metric);
+                    const tone = homeDeltaTone(metric);
+                    const points = sparklinePoints(metric.series ?? []);
+                    const toneColor =
+                      tone === "ok"
+                        ? "var(--m-ok)"
+                        : tone === "warn"
+                          ? "var(--m-warn)"
+                          : "var(--m-faint)";
                     return (
                       <div
                         key={metric.id}
                         className="flex flex-col gap-0.5 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 shadow-[var(--m-shadow)]"
                       >
-                        <div className="text-xs text-[var(--m-muted)]">{metric.label}</div>
+                        <div className="flex items-center text-xs text-[var(--m-muted)]">
+                          {metric.label}
+                          {delta ? (
+                            <span className="ml-auto font-medium" style={{ color: toneColor }}>
+                              {delta}
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="flex items-baseline gap-1">
                           <span className="text-[22px] font-semibold tracking-[-0.02em]">
                             {homeMetrics == null ? "…" : formatted.value}
@@ -411,14 +462,29 @@ export function ChatApp() {
                             <span className="text-xs text-[var(--m-faint)]">{formatted.unit}</span>
                           ) : null}
                         </div>
+                        {points ? (
+                          <svg
+                            aria-hidden
+                            viewBox="0 0 120 32"
+                            preserveAspectRatio="none"
+                            className="mt-1 h-7 w-full overflow-visible"
+                          >
+                            <polyline
+                              points={points}
+                              fill="none"
+                              stroke="var(--m-accent)"
+                              strokeWidth="1.5"
+                              strokeLinejoin="round"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          </svg>
+                        ) : null}
                         <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">
                           {homeMetrics == null
                             ? "Loading latest"
                             : emptyCard
                               ? "No data"
-                              : metric.date
-                                ? `Latest · ${metric.date}`
-                                : "Latest"}
+                              : metric.date}
                         </div>
                       </div>
                     );

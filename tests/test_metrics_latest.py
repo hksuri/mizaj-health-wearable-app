@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -19,7 +20,8 @@ def test_latest_home_metrics_from_synthetic_gold(tmp_path: Path) -> None:
     )
     con = duckdb.connect(str(published), read_only=True)
     try:
-        out = latest_home_metrics(con)
+        today = date(2099, 1, 1)
+        out = latest_home_metrics(con, today=today)
         by_id = {m["id"]: m for m in out["metrics"]}
         assert set(by_id) == {"resting_hr_bpm", "sleep_min", "steps", "active_min"}
         for metric in by_id.values():
@@ -29,16 +31,47 @@ def test_latest_home_metrics_from_synthetic_gold(tmp_path: Path) -> None:
                 f"""
                 SELECT date, {metric["id"]}
                 FROM daily_summary
-                WHERE {metric["id"]} IS NOT NULL
+                WHERE {metric["id"]} IS NOT NULL AND date < ?
                 ORDER BY date DESC
                 LIMIT 1
-                """
+                """,
+                [today],
             ).fetchone()
             assert expected is not None
             assert metric["date"] == expected[0].isoformat()
             assert metric["value"] == float(expected[1])
+            assert metric["series"]
+            assert metric["series"][-1]["date"] == metric["date"]
+            assert all(point["date"] < today.isoformat() for point in metric["series"])
     finally:
         con.close()
+
+
+def test_home_metrics_skip_today_partial_day(tmp_path: Path) -> None:
+    published = tmp_path / "partial.duckdb"
+    con = duckdb.connect(str(published))
+    con.execute(
+        """
+        CREATE TABLE daily_summary AS
+        SELECT * FROM (
+          VALUES
+            (DATE '2026-12-18', 8000, 40, 60.0, 420.0, 90.0),
+            (DATE '2026-12-19', 9000, 50, 59.0, 430.0, 91.0),
+            (DATE '2026-12-20', 16, 0, 70.0, 100.0, 80.0)
+        ) AS t(date, steps, active_min, resting_hr_bpm, sleep_min, sleep_efficiency_pct)
+        """
+    )
+    con.close()
+    gold = duckdb.connect(str(published), read_only=True)
+    try:
+        out = latest_home_metrics(gold, today=date(2026, 12, 20))
+        by_id = {m["id"]: m for m in out["metrics"]}
+        assert by_id["steps"]["value"] == 9000
+        assert by_id["steps"]["date"] == "2026-12-19"
+        assert by_id["active_min"]["value"] == 50
+        assert all(point["date"] != "2026-12-20" for point in by_id["steps"]["series"])
+    finally:
+        gold.close()
 
 
 def test_latest_home_metrics_null_when_column_empty(tmp_path: Path) -> None:
@@ -58,7 +91,7 @@ def test_latest_home_metrics_null_when_column_empty(tmp_path: Path) -> None:
     con.close()
     gold = duckdb.connect(str(published), read_only=True)
     try:
-        out = latest_home_metrics(gold)
+        out = latest_home_metrics(gold, today=date(2026, 1, 2))
         assert all(m["value"] is None and m["date"] is None for m in out["metrics"])
     finally:
         gold.close()
@@ -76,4 +109,4 @@ def test_metrics_latest_route(tmp_path: Path, monkeypatch) -> None:  # type: ign
     assert response.status_code == 200
     body = response.json()
     assert len(body["metrics"]) == 4
-    assert all(item["value"] is not None for item in body["metrics"])
+    assert all("series" in item and "delta" in item for item in body["metrics"])

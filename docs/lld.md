@@ -357,7 +357,7 @@ Non-stream errors (bad JSON, empty message): `422` with Pydantic detail. Auth: n
 ### Other routes (sketch)
 
 - `GET /api/metrics` — registry + coverage
-- `GET /api/metrics/latest` — latest non-null gold value and date for the home cards (`resting_hr_bpm`, `sleep_min`, `steps`, `active_min`); a metric with no rows returns `value: null`
+- `GET /api/metrics/latest` — latest complete-day gold value and date for the home cards (`resting_hr_bpm`, `sleep_min`, `steps`, `active_min`), plus a sparkline series and a 7-day vs prior-7-day change from complete days only. Today is excluded as a partial day. A metric with no complete-day rows returns `value: null`.
 - `GET/POST /api/annotations` — annotation CRUD for UI
 - `POST /api/eval/...` — optional triggers; primary eval remains CLI/`make eval`
 

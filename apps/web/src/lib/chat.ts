@@ -39,6 +39,8 @@ export type LatestMetric = {
   value: number | null;
   unit: string | null;
   date: string | null;
+  delta: number | null;
+  series: { date: string; value: number }[];
 };
 
 export async function fetchLatestMetrics(): Promise<LatestMetric[]> {
@@ -71,6 +73,49 @@ export function formatHomeMetric(metric: LatestMetric): { value: string; unit: s
     return { value: String(Math.round(metric.value)), unit: "min/day" };
   }
   return { value: String(metric.value), unit: metric.unit ?? "" };
+}
+
+function signed(n: number, digits: number): string {
+  const abs = Math.abs(n).toFixed(digits);
+  if (n > 0) return `+${abs}`;
+  if (n < 0) return `−${abs}`;
+  return digits === 0 ? "0" : (0).toFixed(digits);
+}
+
+export function formatHomeDelta(metric: LatestMetric): string | null {
+  if (metric.delta == null) return null;
+  if (metric.id === "sleep_min") {
+    const minutes = Math.round(metric.delta);
+    if (minutes > 0) return `+${minutes}m`;
+    if (minutes < 0) return `−${Math.abs(minutes)}m`;
+    return "0m";
+  }
+  if (metric.id === "steps") return `${signed(metric.delta, 0)}%`;
+  if (metric.id === "resting_hr_bpm") return signed(metric.delta, 1);
+  if (metric.id === "active_min") return signed(metric.delta, 0);
+  return signed(metric.delta, 1);
+}
+
+export function homeDeltaTone(metric: LatestMetric): "ok" | "warn" | "faint" {
+  if (metric.delta == null || metric.delta === 0) return "faint";
+  const improved =
+    metric.id === "resting_hr_bpm" ? metric.delta < 0 : metric.delta > 0;
+  return improved ? "ok" : "warn";
+}
+
+export function sparklinePoints(series: { value: number }[]): string {
+  if (series.length < 2) return "";
+  const values = series.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  return values
+    .map((value, i) => {
+      const x = (i / (values.length - 1)) * 120;
+      const y = 30 - ((value - min) / span) * 26;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 }
 
 export async function streamChat(
