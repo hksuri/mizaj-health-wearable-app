@@ -12,6 +12,7 @@ import {
 
 import { ChartPanel } from "@/components/ChartPanel";
 import { LogoMark } from "@/components/LogoMark";
+import { MarkdownMessage } from "@/lib/markdown";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -566,8 +567,8 @@ export function ChatApp() {
                             </div>
                           ) : null}
                           {m.content ? (
-                            <div className="text-[14.5px] leading-[1.65] whitespace-pre-wrap">
-                              {m.content}
+                            <div className="text-[14.5px] leading-[1.65]">
+                              <MarkdownMessage text={m.content} />
                             </div>
                           ) : busy ? (
                             <div className="text-[14.5px] text-[var(--m-faint)]">…</div>

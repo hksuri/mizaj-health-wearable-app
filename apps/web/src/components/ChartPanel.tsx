@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -15,6 +16,38 @@ import {
 } from "recharts";
 
 import type { ChartSpec } from "@/lib/chat";
+import { chartTickBudget, formatChartTick, pickTickValues } from "@/lib/chartAxis";
+
+const TICK = { fill: "var(--m-faint)", fontSize: 11 };
+
+function DateTick({
+  x = 0,
+  y = 0,
+  payload,
+  index = 0,
+  visibleTicksCount = 1,
+}: {
+  x?: number;
+  y?: number;
+  payload?: { value?: string | number };
+  index?: number;
+  visibleTicksCount?: number;
+}) {
+  const first = index === 0;
+  const last = index === visibleTicksCount - 1;
+  return (
+    <text
+      x={x}
+      y={y}
+      dy={12}
+      textAnchor={first ? "start" : last ? "end" : "middle"}
+      fill="var(--m-faint)"
+      fontSize={11}
+    >
+      {formatChartTick(payload?.value ?? "")}
+    </text>
+  );
+}
 
 export function ChartPanel({
   chart,
@@ -23,11 +56,40 @@ export function ChartPanel({
   chart: ChartSpec;
   onPin?: () => void;
 }) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(640);
   const data =
     chart.series[0]?.points.map((p) => ({
       x: p.x,
       y: p.y,
     })) ?? [];
+  const ticks = pickTickValues(
+    data.map((point) => point.x),
+    chartTickBudget(width, data.length),
+  );
+
+  useEffect(() => {
+    const node = frameRef.current;
+    if (!node) return;
+    const update = () => setWidth(node.getBoundingClientRect().width);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const xAxis = (
+    <XAxis
+      dataKey="x"
+      ticks={ticks}
+      interval={0}
+      minTickGap={20}
+      tick={<DateTick />}
+      tickMargin={8}
+      height={32}
+      padding={{ left: 4, right: 4 }}
+    />
+  );
 
   return (
     <figure className="rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] p-4">
@@ -58,30 +120,40 @@ export function ChartPanel({
           </button>
         ) : null}
       </div>
-      <div className="h-56 w-full">
+      <div ref={frameRef} className="h-60 w-full min-w-0 overflow-visible">
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === "bar" ? (
-            <BarChart data={data}>
+            <BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
               <CartesianGrid stroke="var(--m-grid)" vertical={false} />
-              <XAxis dataKey="x" tick={{ fill: "var(--m-faint)", fontSize: 11 }} />
-              <YAxis tick={{ fill: "var(--m-faint)", fontSize: 11 }} />
-              <Tooltip />
+              {xAxis}
+              <YAxis tick={TICK} width={36} />
+              <Tooltip labelFormatter={(label) => formatChartTick(String(label))} />
               <Bar dataKey="y" fill="var(--m-accent)" radius={4} />
             </BarChart>
           ) : chart.type === "scatter" ? (
-            <ScatterChart>
+            <ScatterChart margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
               <CartesianGrid stroke="var(--m-grid)" />
-              <XAxis dataKey="x" tick={{ fill: "var(--m-faint)", fontSize: 11 }} />
-              <YAxis dataKey="y" tick={{ fill: "var(--m-faint)", fontSize: 11 }} />
-              <Tooltip />
+              <XAxis
+                dataKey="x"
+                type={typeof data[0]?.x === "number" ? "number" : "category"}
+                ticks={typeof data[0]?.x === "number" ? undefined : ticks}
+                interval={0}
+                minTickGap={20}
+                tick={<DateTick />}
+                tickMargin={8}
+                height={32}
+                padding={{ left: 4, right: 4 }}
+              />
+              <YAxis dataKey="y" tick={TICK} width={36} />
+              <Tooltip labelFormatter={(label) => formatChartTick(String(label))} />
               <Scatter data={data} fill="var(--m-accent)" />
             </ScatterChart>
           ) : (
-            <LineChart data={data}>
+            <LineChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
               <CartesianGrid stroke="var(--m-grid)" vertical={false} />
-              <XAxis dataKey="x" tick={{ fill: "var(--m-faint)", fontSize: 11 }} />
-              <YAxis tick={{ fill: "var(--m-faint)", fontSize: 11 }} />
-              <Tooltip />
+              {xAxis}
+              <YAxis tick={TICK} width={36} />
+              <Tooltip labelFormatter={(label) => formatChartTick(String(label))} />
               <Line
                 type="monotone"
                 dataKey="y"
