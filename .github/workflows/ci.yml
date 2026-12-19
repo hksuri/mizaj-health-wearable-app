@@ -41,6 +41,8 @@ jobs:
       - name: Install
         run: pnpm install
       - name: Typecheck
-        run: pnpm exec tsc --noEmit
+        run: |
+          pnpm exec next typegen
+          pnpm exec tsc --noEmit
       - name: Lint
         run: pnpm exec eslint .

@@ -25,4 +25,5 @@ Mizaj is local-first and single-user.
 
 - Prefer daily aggregates in tools; query intraday only when the question requires it.
 - Keep `ANTHROPIC_API_KEY` in `.env` (never commit).
+- Keep the Google OAuth client JSON at `~/.config/mizaj/client_secret.json` (never commit).
 - Re-run `ingest auth` when Testing-mode refresh tokens expire (~7 days).
