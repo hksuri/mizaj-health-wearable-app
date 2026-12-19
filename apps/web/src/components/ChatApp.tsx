@@ -15,9 +15,12 @@ import { LogoMark } from "@/components/LogoMark";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
+  fetchLatestMetrics,
+  formatHomeMetric,
   streamChat,
   type ChartSpec,
   type ChatMessage,
+  type LatestMetric,
   type ToolChip,
   type TurnMeta,
 } from "@/lib/chat";
@@ -92,6 +95,7 @@ export function ChatApp() {
   const [railOn, setRailOn] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pinned, setPinned] = useState<ChartSpec | null>(null);
+  const [homeMetrics, setHomeMetrics] = useState<LatestMetric[] | null>(null);
   const nowMs = useSyncExternalStore(subscribeClock, getClientNow, getServerNow);
   const dateLabel = useSyncExternalStore(subscribeClock, getClientDateLabel, getServerDateLabel);
   const listRef = useRef<HTMLDivElement>(null);
@@ -99,6 +103,20 @@ export function ChatApp() {
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, busy]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLatestMetrics()
+      .then((metrics) => {
+        if (!cancelled) setHomeMetrics(metrics);
+      })
+      .catch(() => {
+        if (!cancelled) setHomeMetrics([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const persist = useCallback((id: string, nextMessages: ChatMessage[]) => {
     const stored = upsertSession(loadSessions(), {
@@ -369,28 +387,42 @@ export function ChatApp() {
                 </div>
 
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
-                  {[
-                    ["Resting HR", "bpm"],
-                    ["Sleep", ""],
-                    ["Steps", "/day"],
-                    ["Active", "min/day"],
-                  ].map(([label, unit]) => (
-                    <div
-                      key={label}
-                      className="flex flex-col gap-0.5 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 shadow-[var(--m-shadow)]"
-                    >
-                      <div className="text-xs text-[var(--m-muted)]">{label}</div>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-[22px] font-semibold tracking-[-0.02em]">—</span>
-                        {unit ? (
-                          <span className="text-xs text-[var(--m-faint)]">{unit}</span>
-                        ) : null}
+                  {(
+                    homeMetrics ?? [
+                      { id: "resting_hr_bpm", label: "Resting HR", value: null, unit: "bpm", date: null },
+                      { id: "sleep_min", label: "Sleep", value: null, unit: "min", date: null },
+                      { id: "steps", label: "Steps", value: null, unit: "steps", date: null },
+                      { id: "active_min", label: "Active", value: null, unit: "min", date: null },
+                    ]
+                  ).map((metric) => {
+                    const formatted = formatHomeMetric(metric);
+                    const emptyCard = metric.value == null;
+                    return (
+                      <div
+                        key={metric.id}
+                        className="flex flex-col gap-0.5 rounded-[14px] border border-[var(--m-hair)] bg-[var(--m-glass2)] px-3.5 py-3 shadow-[var(--m-shadow)]"
+                      >
+                        <div className="text-xs text-[var(--m-muted)]">{metric.label}</div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-[22px] font-semibold tracking-[-0.02em]">
+                            {homeMetrics == null ? "…" : formatted.value}
+                          </span>
+                          {formatted.unit ? (
+                            <span className="text-xs text-[var(--m-faint)]">{formatted.unit}</span>
+                          ) : null}
+                        </div>
+                        <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">
+                          {homeMetrics == null
+                            ? "Loading latest"
+                            : emptyCard
+                              ? "No data"
+                              : metric.date
+                                ? `Latest · ${metric.date}`
+                                : "Latest"}
+                        </div>
                       </div>
-                      <div className="mt-1 text-[11.5px] text-[var(--m-faint)]">
-                        Ask in chat for the latest
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="flex flex-col gap-2.5">

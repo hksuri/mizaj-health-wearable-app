@@ -53,6 +53,51 @@ def _ensure_metric_range(
     return None
 
 
+HOME_METRICS = (
+    ("resting_hr_bpm", "Resting HR"),
+    ("sleep_min", "Sleep"),
+    ("steps", "Steps"),
+    ("active_min", "Active"),
+)
+
+
+def latest_home_metrics(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
+    """Latest non-null gold value for each home-card metric. Missing metrics stay null."""
+    cards = []
+    for metric, label in HOME_METRICS:
+        meta = get_metric(metric)
+        if meta is None:
+            cards.append(
+                {
+                    "id": metric,
+                    "label": label,
+                    "value": None,
+                    "unit": None,
+                    "date": None,
+                }
+            )
+            continue
+        row = con.execute(
+            f"""
+            SELECT date, {meta.value_column}
+            FROM daily_summary
+            WHERE {meta.value_column} IS NOT NULL
+            ORDER BY date DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        cards.append(
+            {
+                "id": metric,
+                "label": label,
+                "value": None if row is None else float(row[1]),
+                "unit": meta.unit,
+                "date": None if row is None else row[0].isoformat(),
+            }
+        )
+    return {"metrics": cards}
+
+
 def list_available_metrics(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
     rows = con.execute(
         """
