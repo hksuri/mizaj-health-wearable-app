@@ -14,12 +14,21 @@ export type ToolChip = {
   summary?: string;
 };
 
+export type TurnMeta = {
+  trace_id: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  latency_ms: number;
+};
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   tools?: ToolChip[];
   chart?: ChartSpec;
+  meta?: TurnMeta;
 };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
