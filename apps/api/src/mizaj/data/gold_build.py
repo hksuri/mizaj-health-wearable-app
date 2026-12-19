@@ -31,30 +31,42 @@ def build_gold(
 
     con = duckdb.connect(str(staging_path))
     try:
+        # Sleep join rule: sum session duration per local wake date; efficiency from
+        # the longest session that day. Dates present only in sleep still appear.
         con.execute(
             f"""
             CREATE OR REPLACE TABLE daily_summary AS
-            SELECT
-              local_date AS date,
-              steps,
-              active_min,
-              resting_hr_bpm,
-              CAST(NULL AS DOUBLE) AS sleep_min,
-              CAST(NULL AS DOUBLE) AS sleep_efficiency_pct
-            FROM read_parquet('{daily_glob}')
-            """
-        )
-        con.execute(
-            f"""
-            UPDATE daily_summary d
-            SET
-              sleep_min = s.duration_min,
-              sleep_efficiency_pct = s.efficiency_pct
-            FROM (
-              SELECT local_date, duration_min, efficiency_pct
+            WITH daily AS (
+              SELECT
+                local_date AS date,
+                steps,
+                active_min,
+                resting_hr_bpm
+              FROM read_parquet('{daily_glob}')
+            ),
+            sleep_agg AS (
+              SELECT
+                local_date,
+                sum(duration_min) AS sleep_min,
+                arg_max(efficiency_pct, duration_min) AS sleep_efficiency_pct
               FROM read_parquet('{sleep_glob}')
-            ) s
-            WHERE d.date = s.local_date
+              GROUP BY local_date
+            ),
+            dates AS (
+              SELECT date FROM daily
+              UNION
+              SELECT local_date AS date FROM sleep_agg
+            )
+            SELECT
+              dates.date,
+              daily.steps,
+              daily.active_min,
+              daily.resting_hr_bpm,
+              sleep_agg.sleep_min,
+              sleep_agg.sleep_efficiency_pct
+            FROM dates
+            LEFT JOIN daily ON daily.date = dates.date
+            LEFT JOIN sleep_agg ON sleep_agg.local_date = dates.date
             """
         )
         con.execute(

@@ -21,7 +21,7 @@ Follow [Set up Google Cloud and OAuth](https://developers.google.com/health/setu
 1. Fitbit / Google Health wearable linked to a Google Account; user signed into the Google Health mobile app with that account before OAuth (docs: "Link Google Health before OAuth consent").
 2. Google Cloud project with Google Health API enabled.
 3. OAuth consent screen: External, publishing status Testing; add the operator email under Test users.
-4. OAuth 2.0 Client ID: application type **Web application**; authorized redirect URI as configured in Cloud Console (quick-setup docs use `https://www.google.com`).
+4. OAuth 2.0 Client ID: application type **Web application**; authorized redirect URI as configured in Cloud Console (quick-setup docs use `https://www.google.com`). Mizaj default is that same URI; optional loopback URI `http://127.0.0.1:8765/callback`.
 5. Download client credentials JSON to a path outside the repo (e.g. `~/.config/mizaj/client_secret.json`). Never commit it.
 
 ### `ingest auth` behavior
@@ -73,12 +73,12 @@ data/
 
 `<data_type>` values for v1 pulls (product names; map to Google `dataType` strings in client code):
 
-| Product type | Google Health `dataType` (expected) | Primary method |
+| Product type | Google Health `dataType` | Primary method |
 | --- | --- | --- |
 | `steps` | `steps` | `dailyRollUp` |
-| `active_minutes` | derived from activity level / AZM — **freeze-after-sample** | `dailyRollUp` |
-| `daily_resting_heart_rate` | `daily-resting-heart-rate` | `dailyRollUp` |
-| `sleep` | `sleep` | `list` or documented sleep rollup — **freeze-after-sample** |
+| `active_minutes` | `active-minutes` (MODERATE + VIGOROUS; **freeze-after-sample**) | `dailyRollUp` |
+| `daily_resting_heart_rate` | `daily-resting-heart-rate` | `reconcile` (`list` fallback). Official ops are not `dailyRollUp` — see ADR 0001 |
+| `sleep` | `sleep` | `reconcile` (sleep guide). `list` cannot filter data source family — see ADR 0001 |
 
 ### Checkpoint file (`data/ingest_checkpoint.json`)
 
@@ -157,7 +157,7 @@ Primary key: `session_id`.
 ### Fixtures
 
 - `tests/fixtures/synthetic/silver/` — full synthetic persona matching these schemas (committed).
-- `tests/fixtures/api_shapes/` — redacted real response JSON with personal values replaced; checked in after first successful auth. No real PHI.
+- `tests/fixtures/api_shapes/` — documented example shapes for parser tests now; replace or supplement with redacted real response JSON after first successful auth. No real PHI.
 
 ## A4. Gold tables and publish
 
@@ -171,8 +171,8 @@ Primary key: `session_id`.
 | `steps` | `steps` |
 | `active_min` | `active_min` |
 | `resting_hr_bpm` | `resting_hr_bpm` |
-| `sleep_min` | sum/join from sleep for that local date — **freeze rule in SQL** |
-| `sleep_efficiency_pct` | from sleep if available |
+| `sleep_min` | sum of `sleep_sessions.duration_min` for that local wake date |
+| `sleep_efficiency_pct` | efficiency of the longest session that local date |
 
 **`sleep_sessions`** — mirror silver columns needed by `get_sleep_summary`.
 
@@ -606,7 +606,9 @@ See future `docs/privacy.md`: what leaves the machine (Anthropic prompts/tool re
 
 Track in ADR 0001 after first auth:
 
-- Exact `dailyRollUp` / `list` request bodies and response field paths for steps, active minutes, resting HR, sleep.
-- Timezone field for `local_date`.
+Implemented against the REST reference (ADR 0001). Still confirm on the first live sample:
+
+- Exact `dailyRollUp` / `reconcile` response field paths for steps, active minutes, resting HR, sleep.
+- Timezone field for `local_date` (currently sleep `endUtcOffset` / daily `date`).
 - Sleep `session_id` stability.
-- Whether active minutes come from `active-zone-minutes` or activity-level aggregates.
+- Active minutes: currently `active-minutes` dailyRollUp, sum of MODERATE + VIGOROUS.

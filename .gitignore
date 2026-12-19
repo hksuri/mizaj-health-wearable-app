@@ -19,3 +19,5 @@ data/*
 *.parquet
 !tests/fixtures/**/*.parquet
 apps/web/out/
+client_secret.json
+**/client_secret.json

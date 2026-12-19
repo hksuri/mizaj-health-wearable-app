@@ -1,4 +1,4 @@
-.PHONY: install lint test synth dev api web eval eval-run eval-report
+.PHONY: install lint test synth dev api web eval eval-run eval-report ingest ingest-auth ingest-backfill ingest-sync ingest-build
 
 export PATH := $(HOME)/.local/bin:$(PATH)
 
@@ -10,7 +10,7 @@ lint:
 	uv run ruff check apps packages tests scripts
 	uv run ruff format --check apps packages tests scripts
 	uv run pyright
-	cd apps/web && pnpm exec tsc --noEmit
+	cd apps/web && pnpm exec next typegen && pnpm exec tsc --noEmit
 	cd apps/web && pnpm exec eslint . --max-warnings 0
 
 test:
@@ -29,6 +29,21 @@ api:
 
 web:
 	cd apps/web && pnpm dev
+
+ingest-auth:
+	uv run ingest auth
+
+ingest-backfill:
+	@test -n "$(SINCE)" || (echo "Usage: make ingest-backfill SINCE=YYYY-MM-DD" && exit 1)
+	uv run ingest backfill --since $(SINCE)
+
+ingest-sync:
+	uv run ingest sync
+
+ingest-build:
+	uv run ingest build
+
+ingest: ingest-sync
 
 eval:
 	@echo "eval targets land in phase 2/3"

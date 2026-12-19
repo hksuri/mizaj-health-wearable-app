@@ -1,0 +1,46 @@
+{
+  "dataPoints": [
+    {
+      "dataPointName": "users/example/dataTypes/sleep/dataPoints/sess-1",
+      "sleep": {
+        "interval": {
+          "startTime": "2026-02-25T22:30:00Z",
+          "startUtcOffset": "-14400s",
+          "endTime": "2026-02-26T06:30:00Z",
+          "endUtcOffset": "-14400s"
+        },
+        "type": "STAGES",
+        "stages": [
+          {
+            "startTime": "2026-02-25T22:30:00Z",
+            "startUtcOffset": "-14400s",
+            "endTime": "2026-02-25T23:45:00Z",
+            "endUtcOffset": "-14400s",
+            "type": "LIGHT"
+          },
+          {
+            "startTime": "2026-02-25T23:45:00Z",
+            "startUtcOffset": "-14400s",
+            "endTime": "2026-02-26T01:15:00Z",
+            "endUtcOffset": "-14400s",
+            "type": "DEEP"
+          }
+        ],
+        "summary": {
+          "minutesInSleepPeriod": "480",
+          "minutesAsleep": "455",
+          "minutesAwake": "25",
+          "minutesToFallAsleep": "15",
+          "minutesAfterWakeUp": "10",
+          "stagesSummary": [
+            { "type": "LIGHT", "minutes": "200", "count": "4" },
+            { "type": "DEEP", "minutes": "90", "count": "3" },
+            { "type": "REM", "minutes": "165", "count": "4" },
+            { "type": "AWAKE", "minutes": "25", "count": "2" }
+          ]
+        }
+      }
+    }
+  ],
+  "nextPageToken": ""
+}
